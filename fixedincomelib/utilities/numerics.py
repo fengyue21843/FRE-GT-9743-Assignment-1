@@ -95,20 +95,100 @@ class Interpolator1DPCP(Interpolator1D):
         assert self.extrap_method_ == ExtrapMethod.FLAT
 
     def interpolate(self, x: float) -> float:
-        ### TODO
-        pass
-    
+        # Left extrapolation
+        if x < self.axis1_[0]:
+            return self.values_[0]
+        
+        # Right extrapolation
+        if x >= self.axis1_[-1]:
+            return self.values_[-1]
+        
+        # Right-continuous: [x_i, x_{i+1})
+        # searchsorted with side='right' finds first index where x < axis1_[idx]
+        idx = np.searchsorted(self.axis1_, x, side='right')
+        return self.values_[idx ]
+        
     def gradient_wrt_ordinate(self, x : float):
         ### TODO
-        pass
+        n = len(self.values_) 
+        grad = np.zeros(n)
+
+        if x < self.axis1_[0]:
+            grad[0] = 1.0
+            return grad
+
+        if x>= self.axis1_[-1]:
+            grad[n - 1] = 1.0
+            return grad
+        idx = np.searchsorted(self.axis1_, x, side='right')
+        grad[idx] = 1.0
+        return grad
 
     def integrate(self, start_x : float, end_x : float):
         ### TODO
-        pass
+        #Handle zero - length interval
+        if start_x == end_x:
+            return 0.0
+        #Handle reversed interval: swap and negate
+        if start_x > end_x:
+            return -self.integrate(end_x, start_x)
+        result = 0.0
+        current = start_x
+
+        #Process integration segment by segment
+        while current < end_x:
+            #Find the value at current position
+            value = self.interpolate(current)
+
+            #Find the next knot point after current
+            #searchsorted with side = 'right' gives us the index where current < axis1_[idx]
+            next_idx = np.searchsorted(self.axis1_, current, side='right')
+
+            if next_idx < len(self.axis1_):
+                next_knot = self.axis1_[next_idx]
+            
+            else:
+                #No more knots, integrate to end_x
+                next_knot = end_x+1 #Beyond end_x
+            
+            #Integrate from current to min(next_knot, end_x)
+            segment_end = min(next_knot, end_x)
+            result += value * (segment_end - current)
+            current = segment_end
+        return result
+
 
     def gradient_of_integrated_value_wrt_ordinate(self, start_x : float, end_x : float):
         ### TODO
-        pass
+        if start_x == end_x:
+            return np.zeros(len(self.values_))
+        
+        if start_x > end_x:
+            return -self.gradient_of_integrated_value_wrt_ordinate(end_x, start_x)
+        l,u = start_x, end_x
+        n = len(self.values_)
+        grad = np.zeros(n)
+
+        if l < self.axis1_[0]:
+            left_idx = min(u, self.axis1_[0])
+            grad[0] += left_idx - l
+        
+        for i in range(n - 1):
+            segment_start = self.axis1_[i]
+            segment_end = self.axis1_[i + 1]
+
+            overlap_start = max(l, segment_start)
+            overlap_end = min(u, segment_end)
+
+            if overlap_start < overlap_end:
+                grad[i+1] += overlap_end - overlap_start
+
+            
+        if u > self.axis1_[-1]:
+            right_start = max(l, self.axis1_[-1])
+            grad[-1] += u - right_start
+        
+        return grad
 
 class InterpolatorFactory:
 
